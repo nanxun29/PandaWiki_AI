@@ -45,7 +45,7 @@ jobs:
           - arch: arm64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    timeout-minutes: 150
     env:
       REVISION: ${{ needs.metadata.outputs.revision }}
       ARCH: ${{ matrix.arch }}

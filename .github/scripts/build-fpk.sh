@@ -23,6 +23,7 @@ cp -a "$root/packaging/fnos/." "$stage/"
 sed -i -e "s/@PACKAGE_VERSION@/$version/g" -e "s/@PACKAGE_PLATFORM@/$platform/g" "$stage/manifest"
 sed -i -e "s|@IMAGE_REPOSITORY@|$repository|g" -e "s/@IMAGE_REVISION@/$revision/g" "$stage/app/docker/docker-compose.yaml"
 
+mkdir -p "$stage/app/ui/images"
 for size in 64 256; do
   convert "$root/web/app/public/favicon.png" -resize "${size}x${size}" "PNG32:$stage/app/ui/images/icon_$size.png"
 done

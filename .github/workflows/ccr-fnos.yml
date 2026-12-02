@@ -5,6 +5,13 @@ on:
     branches: [main]
     tags: ['fnos-v*']
   workflow_dispatch:
+    inputs:
+      published_revision:
+        description: 'Existing CCR image revision (sha-...) to reuse for an FPK-only retry'
+        type: string
+      package_version:
+        description: 'Optional FPK version (MAJOR.MINOR.PATCH)'
+        type: string
 
 permissions:
   contents: read
@@ -19,23 +26,39 @@ jobs:
     outputs:
       version: ${{ steps.release.outputs.version }}
       revision: ${{ steps.release.outputs.revision }}
+      reuse_images: ${{ steps.release.outputs.reuse_images }}
     steps:
       - name: Set release identifiers
         id: release
         shell: bash
+        env:
+          PUBLISHED_REVISION: ${{ inputs.published_revision }}
+          PACKAGE_VERSION: ${{ inputs.package_version }}
         run: |
           version="0.0.${GITHUB_RUN_NUMBER}"
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
             version="${GITHUB_REF#refs/tags/fnos-v}"
           fi
+          version="${PACKAGE_VERSION:-$version}"
           if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo 'FNOS release tags must use fnos-vMAJOR.MINOR.PATCH.' >&2
             exit 1
           fi
-          printf 'version=%s\nrevision=sha-%s\n' "$version" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          revision="sha-$GITHUB_SHA"
+          reuse_images=false
+          if [[ -n "$PUBLISHED_REVISION" ]]; then
+            if [[ ! "$PUBLISHED_REVISION" =~ ^sha-[a-f0-9]{40}$ ]]; then
+              echo 'Existing image revision must be sha- followed by a full Git commit SHA.' >&2
+              exit 1
+            fi
+            revision="$PUBLISHED_REVISION"
+            reuse_images=true
+          fi
+          printf 'version=%s\nrevision=%s\nreuse_images=%s\n' "$version" "$revision" "$reuse_images" >> "$GITHUB_OUTPUT"
 
   images:
     needs: metadata
+    if: needs.metadata.outputs.reuse_images != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -110,6 +133,7 @@ jobs:
 
   publish:
     needs: [metadata, images]
+    if: ${{ !cancelled() && needs.metadata.result == 'success' && (needs.images.result == 'success' || (needs.images.result == 'skipped' && needs.metadata.outputs.reuse_images == 'true')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -130,11 +154,23 @@ jobs:
           password: ${{ secrets.CCC_PASSWORD }}
 
       - name: Publish multi-architecture image tags
+        if: needs.metadata.outputs.reuse_images != 'true'
         shell: bash
         run: |
           for service in api consumer admin app; do
             tag="$IMAGE_REPOSITORY:$service-$REVISION"
             docker buildx imagetools create --tag "$tag" "$tag-amd64" "$tag-arm64"
+          done
+
+      - name: Verify existing multi-architecture image tags
+        if: needs.metadata.outputs.reuse_images == 'true'
+        shell: bash
+        run: |
+          set -o pipefail
+          for service in api consumer admin app; do
+            docker buildx imagetools inspect --raw "$IMAGE_REPOSITORY:$service-$REVISION" |
+              jq -e 'any(.manifests[]; .platform.os == "linux" and .platform.architecture == "amd64") and
+                     any(.manifests[]; .platform.os == "linux" and .platform.architecture == "arm64")' > /dev/null
           done
 
       - name: Install FNOS packaging tool

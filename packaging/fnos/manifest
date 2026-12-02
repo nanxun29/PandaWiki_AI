@@ -1,0 +1,13 @@
+appname=panda-wiki
+version=@PACKAGE_VERSION@
+display_name=PandaWiki
+desc=AI 知识库与文档站点
+source=thirdparty
+platform=@PACKAGE_PLATFORM@
+maintainer=nanxun29
+maintainer_url=https://github.com/nanxun29/PandaWiki_AI
+desktop_uidir=ui
+desktop_applaunchname=panda-wiki.Application
+service_port=2443
+checkport=true
+ctl_stop=true

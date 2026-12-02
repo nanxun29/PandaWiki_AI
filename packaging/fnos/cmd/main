@@ -1,0 +1,48 @@
+#!/bin/bash
+set -euo pipefail
+
+export PANDA_DATA="${TRIM_PKGVAR:?}"
+export ADMIN_PORT="${TRIM_SERVICE_PORT:-2443}"
+env_file="$PANDA_DATA/compose.env"
+compose_file="${TRIM_APPDEST:?}/docker/docker-compose.yaml"
+
+compose() {
+  docker compose --project-name panda-wiki-fnos --env-file "$env_file" -f "$compose_file" "$@"
+}
+
+case "${1:-}" in
+  start)
+    umask 077
+    mkdir -p "$PANDA_DATA"
+    if [[ ! -s "$env_file" ]]; then
+      config=$(mktemp "$PANDA_DATA/compose.env.XXXXXX")
+      trap 'rm -f "$config"' EXIT
+      printf '%s\n' 'SUBNET_PREFIX=169.254.15' > "$config"
+      for name in POSTGRES_PASSWORD NATS_PASSWORD JWT_SECRET S3_SECRET_KEY QDRANT_API_KEY REDIS_PASSWORD ADMIN_PASSWORD; do
+        printf '%s=%s\n' "$name" "$(openssl rand -hex 20)" >> "$config"
+      done
+      mv "$config" "$env_file"
+    fi
+    compose up -d
+    ;;
+  stop)
+    if [[ -s "$env_file" ]]; then
+      compose stop
+    fi
+    ;;
+  remove)
+    if [[ -s "$env_file" ]]; then
+      compose down
+    fi
+    ;;
+  status)
+    [[ -s "$env_file" ]] || exit 3
+    if [[ "$(compose ps --status running --services)" == *nginx* ]]; then
+      exit 0
+    fi
+    exit 3
+    ;;
+  *)
+    exit 1
+    ;;
+esac

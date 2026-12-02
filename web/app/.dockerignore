@@ -1,0 +1,9 @@
+*
+!Dockerfile
+!public/
+!public/**
+!dist/
+!dist/standalone/
+!dist/standalone/**
+!dist/static/
+!dist/static/**

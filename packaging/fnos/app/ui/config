@@ -1,0 +1,12 @@
+{
+  ".url": {
+    "panda-wiki.Application": {
+      "title": "PandaWiki",
+      "icon": "images/icon_{0}.png",
+      "type": "url",
+      "protocol": "https",
+      "port": "2443",
+      "url": "/"
+    }
+  }
+}
